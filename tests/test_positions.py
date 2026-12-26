@@ -44,6 +44,14 @@ class Positions(unittest.TestCase):
         self.assertEqual(latest["Action"], "one")
         self.assertEqual(len(service.get_positions("a")), 1)
 
+    def test_token_rotation_and_case(self):
+        with patch.dict(os.environ, {"CHECKLOC_API_TOKENS": '{"JC":"new-token"}'}):
+            self.assertEqual(self.post().status_code, 401)
+            self.headers = {"Authorization": "Bearer new-token"}
+            self.assertEqual(self.post(user="jc").status_code, 403)
+            self.assertEqual(self.post(user="JC").status_code, 201)
+            self.assertEqual(len(service.get_positions("JC")), 1)
+
     def test_invalid(self):
         for changes in (dict(latitude=91), dict(longitude=-181), dict(accuracy=-1),
                         dict(status="stop"), dict(label=""), dict(latitude=None)):

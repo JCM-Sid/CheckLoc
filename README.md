@@ -119,13 +119,13 @@ manuellement. L’API ne synchronise pas les comptes avec Authentik.
 Retirer aussi les comptes désactivés et redémarrer l’API après modification.
 Sans jeton configuré, les routes de position restent inaccessibles.
 
-Exemple local avec un journal temporaire, pour un compte nommé `jc`.
+Exemple local avec un journal temporaire, pour un compte nommé `JC`.
 Conserver le jeton dans un gestionnaire de secrets en exploitation.
 
 ```bash
 export CHECKLOC_LOG_FILE="$(mktemp)"
 export TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export CHECKLOC_API_TOKENS="{\"jc\":\"$TOKEN\"}"
+export CHECKLOC_API_TOKENS="{\"JC\":\"$TOKEN\"}"
 uv run uvicorn location_api:app --host 127.0.0.1 --port 8134 &
 api_pid=$!
 ```
@@ -138,7 +138,7 @@ pointage. Le serveur ne peut pas localiser un téléphone à partir du nom seul.
 curl -fsS http://127.0.0.1:8134/health
 curl -fsS http://127.0.0.1:8134/positions \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"user":"jc","label":"Stationnement","status":"one","latitude":48.2,"longitude":2.3,"accuracy":10}'
+  -d '{"user":"JC","label":"Stationnement","status":"one","latitude":48.2,"longitude":2.3,"accuracy":10}'
 curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8134/positions/latest
 kill "$api_pid"
 unset CHECKLOC_LOG_FILE CHECKLOC_API_TOKENS TOKEN
@@ -151,3 +151,28 @@ unset CHECKLOC_LOG_FILE CHECKLOC_API_TOKENS TOKEN
   l’ordre d’enregistrement. `GET /positions/latest` renvoie la dernière ou 404.
 - `GET /health` est public. Pour un accès distant, utiliser HTTPS.
 - Tests isolés avec `uv run python -m unittest discover -s tests -v`.
+
+
+### Mettre à jour les jetons sous PM2
+
+Le nom est sensible à la casse. Pour un utilisateur affiché comme `JC`,
+utiliser `JC` dans le JSON des jetons et dans le corps du POST.
+Un export dans un terminal ne modifie pas le processus déjà démarré.
+Dans un nouveau terminal, charger le fichier privé fourni par l’administrateur
+(hors dépôt, permissions 600, chemin à adapter), puis transmettre uniquement
+la table des jetons à l’API. Ne pas utiliser le journal temporaire de l’exemple.
+
+```bash
+source ~/.config/checkloc/api.env
+(
+  unset TOKEN
+  export CHECKLOC_API_TOKENS="${CHECKLOC_API_TOKENS:?Configuration manquante}"
+  pm2 restart CheckLoc-API --update-env
+)
+curl -fsS -o /dev/null -w '%{http_code}\n' \
+  -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8134/positions
+```
+
+La lecture doit retourner 200. Un 401 indique un jeton absent ou invalide.
+Un 403 sur le POST indique que le nom ne correspond pas au jeton.
+Le processus Streamlit est indépendant de `CheckLoc-API`.
