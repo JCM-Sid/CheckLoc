@@ -176,3 +176,8 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
 La lecture doit retourner 200. Un 401 indique un jeton absent ou invalide.
 Un 403 sur le POST indique que le nom ne correspond pas au jeton.
 Le processus Streamlit est indépendant de `CheckLoc-API`.
+
+## Stationnement à la déconnexion Bluetooth (#1)
+
+Pour Android, suivre la [configuration Tasker](mobile/README.md).
+Le téléphone récupère sa position et appelle directement `POST /positions`.
