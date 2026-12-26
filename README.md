@@ -105,3 +105,49 @@ Le CSV doit contenir les colonnes `Horodatage`, `Utilisateur`, `POI`, `Action`,
 disponibles dans les résultats.
 Les lignes dont le POI est vide sont ignorées avec un avertissement ; les autres
 données manquantes ou invalides restent signalées comme une erreur.
+
+## API de positions (Linux)
+
+Depuis le même répertoire que Streamlit, lancer un processus indépendant.
+Les deux processus utilisent le même journal. Pour changer de chemin, définir
+`CHECKLOC_LOG_FILE` dans les deux environnements.
+
+L’administrateur associe à chaque utilisateur autorisé un jeton aléatoire
+distinct dans `CHECKLOC_API_TOKENS` (objet JSON, clés identiques aux noms
+affichés dans CheckLoc après connexion Authentik). Cette liste est gérée
+manuellement. L’API ne synchronise pas les comptes avec Authentik.
+Retirer aussi les comptes désactivés et redémarrer l’API après modification.
+Sans jeton configuré, les routes de position restent inaccessibles.
+
+Exemple local avec un journal temporaire, pour un compte nommé `jc`.
+Conserver le jeton dans un gestionnaire de secrets en exploitation.
+
+```bash
+export CHECKLOC_LOG_FILE="$(mktemp)"
+export TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CHECKLOC_API_TOKENS="{\"jc\":\"$TOKEN\"}"
+uv run uvicorn location_api:app --host 127.0.0.1 --port 8134 &
+api_pid=$!
+```
+
+Une fois le serveur prêt, dans le même terminal, tester avec des coordonnées
+fictives. En utilisation réelle, l’appareil doit fournir son GPS au moment du
+pointage. Le serveur ne peut pas localiser un téléphone à partir du nom seul.
+
+```bash
+curl -fsS http://127.0.0.1:8134/health
+curl -fsS http://127.0.0.1:8134/positions \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"user":"jc","label":"Stationnement","status":"one","latitude":48.2,"longitude":2.3,"accuracy":10}'
+curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8134/positions/latest
+kill "$api_pid"
+unset CHECKLOC_LOG_FILE CHECKLOC_API_TOKENS TOKEN
+```
+
+- `POST /positions` accepte le libellé `Stationnement`. La précision en mètres
+  (`accuracy`) est facultative. Les statuts `start` et `end` correspondent à
+  `Check-in` et `Check-out`. Un pointage `one` laisse la visite en cours intacte.
+- `GET /positions` renvoie les lignes du journal du titulaire du jeton, dans
+  l’ordre d’enregistrement. `GET /positions/latest` renvoie la dernière ou 404.
+- `GET /health` est public. Pour un accès distant, utiliser HTTPS.
+- Tests isolés avec `uv run python -m unittest discover -s tests -v`.

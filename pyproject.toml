@@ -11,6 +11,9 @@ dependencies = [
     "python-dotenv",
     "streamlit[auth]>=1.64.0",
     "streamlit-js-eval",
+    "fastapi>=0.115",
+    "uvicorn>=0.54.0",
+    "pydantic>=2",
 ]
 
 [build-system]
@@ -22,4 +25,9 @@ checkloc = "checkloc_launcher:main"
 analyse-poi = "analyse_poi:main"
 
 [tool.setuptools]
-py-modules = ["analyse_poi", "app", "checkloc_launcher"]
+py-modules = ["analyse_poi", "app", "checkloc_launcher", "location_service", "location_api"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+]

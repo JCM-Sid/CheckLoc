@@ -5,3 +5,7 @@ pandas
 python-dotenv
 streamlit[auth]>=1.64.0
 streamlit-js-eval
+
+fastapi>=0.115
+pydantic>=2
+uvicorn>=0.54.0

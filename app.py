@@ -1,4 +1,4 @@
-import datetime
+from location_service import LOG_FILE, save_position
 import hashlib
 import os
 import uuid
@@ -13,7 +13,7 @@ import uuid
 
 from streamlit.runtime.secrets import secrets_singleton
 
-LOG_FILE = "log_location.csv"
+
 
 
 if not secrets_singleton.load_if_toml_exists():
@@ -138,7 +138,8 @@ if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 0:
             and "Action" in df_init.columns
             and "Utilisateur" in df_init.columns
         ):
-            user_logs = df_init[df_init["Utilisateur"] == current_user]
+            user_logs = df_init[(df_init["Utilisateur"] == current_user)
+                                & df_init["Action"].isin(["Check-in", "Check-out"])]
             if not user_logs.empty:
                 st.session_state.last_action = user_logs["Action"].iloc[-1]
     except Exception:
@@ -221,26 +222,12 @@ if st.session_state.action_type and selected_poi is not None:
         lat = loc["coords"]["latitude"]
         lon = loc["coords"]["longitude"]
         accuracy = loc["coords"]["accuracy"]
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
         device_hash = generate_device_hash(device_id)
-
-        new_entry = {
-            "Horodatage": now,
-            "Utilisateur": current_user,
-            "POI": selected_poi,
-            "Action": st.session_state.action_type,
-            "Latitude": lat,
-            "Longitude": lon,
-            "Précision (m)": round(accuracy, 1),
-            "Device_Hash": device_hash,
-        }
-
-        df_new = pd.DataFrame([new_entry])
-        if not os.path.exists(LOG_FILE) or os.path.getsize(LOG_FILE) == 0:
-            df_new.to_csv(LOG_FILE, index=False)
-        else:
-            df_new.to_csv(LOG_FILE, mode="a", header=False, index=False)
+        entry = save_position(
+            current_user, selected_poi, st.session_state.action_type,
+            lat, lon, accuracy, device_hash,
+        )
+        now = entry["Horodatage"]
 
         st.session_state.last_action = st.session_state.action_type
 
