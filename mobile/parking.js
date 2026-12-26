@@ -19,6 +19,13 @@
         longitude: lon
     };
     if (!point.user) return;
+    if (typeof bt_event === "string" && bt_event) {
+        var event = JSON.parse(bt_event);
+        point.bluetooth = {
+            name: event.bluetooth_name,
+            disconnected_at: event.disconnected_at
+        };
+    }
     if (accuracy !== null) point.accuracy = accuracy;
     setLocal("parking_body", JSON.stringify(point));
 })();

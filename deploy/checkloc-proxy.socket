@@ -1,0 +1,10 @@
+[Unit]
+Description=Socket local pour Nginx CheckLoc
+
+[Socket]
+ListenStream=%h/nextcloud/npm/data/checkloc-api.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

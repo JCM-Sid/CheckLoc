@@ -25,7 +25,7 @@ checkloc = "checkloc_launcher:main"
 analyse-poi = "analyse_poi:main"
 
 [tool.setuptools]
-py-modules = ["analyse_poi", "app", "checkloc_launcher", "location_service", "location_api"]
+py-modules = ["analyse_poi", "app", "checkloc_launcher", "location_service", "location_api", "pointage_history"]
 
 [dependency-groups]
 dev = [

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from location_service import ACTIONS, get_positions, save_position
 
@@ -28,7 +28,14 @@ def identify(credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer
 CurrentUser = Annotated[str, Depends(identify)]
 
 
+class BluetoothDisconnect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=248)
+    disconnected_at: AwareDatetime
+
+
 class Position(BaseModel):
+    bluetooth: BluetoothDisconnect | None = None
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     user: str
     label: Literal["Stationnement"]
@@ -47,6 +54,13 @@ def health():
 def record(position: Position, user: CurrentUser):
     if user != position.user:
         raise HTTPException(403, "Utilisateur différent du titulaire du jeton")
+    if position.bluetooth and position.status == "one":
+        event = position.bluetooth
+        print("[Bluetooth] Déconnexion", json.dumps({
+            "disconnected_at": event.disconnected_at.isoformat(timespec="milliseconds"),
+            "user": user,
+            "bluetooth_name": event.name,
+        }), flush=True)
     return save_position(user, position.label, ACTIONS[position.status],
                          position.latitude, position.longitude, position.accuracy, "api")
 

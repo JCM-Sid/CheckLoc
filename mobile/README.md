@@ -19,6 +19,7 @@ dans un export ou des captures de journaux.
 |---|---|
 | `%CheckLocUrl` | URL HTTPS complète terminée par `/positions` |
 | `%CheckLocUser` | Identifiant exact, par exemple `JC` |
+| `%CheckLocBluetooth` | Nom exact du périphérique associé à ce profil, par exemple `Renault` |
 | `%CheckLocToken` | Jeton personnel seul, sans le préfixe Bearer |
 
 ## Créer le profil
@@ -32,6 +33,7 @@ dans un export ou des captures de journaux.
 
 | Action | Réglage |
 |---|---|
+| JavaScriptlet | Coller [disconnect.js](disconnect.js) en premier, sortie automatique activée, continuer après erreur |
 | [Get Location v2](https://tasker.joaoapps.com/userguide/en/help/ah_get_current_location.html) | Délai de 30 s, position récente, continuer après erreur pour pouvoir signaler un échec |
 | [JavaScriptlet](https://tasker.joaoapps.com/userguide/en/javascript.html) | Coller le contenu de [parking.js](parking.js), sortie automatique activée |
 | Si `%parking_body` est vide ou non définie | Afficher une notification « Position ou utilisateur indisponible », puis **Stop** et **Fin Si** |
@@ -61,3 +63,16 @@ manuelle pour éviter les doublons.
 
 Les tests du dépôt utilisent Node.js pour simuler les variables Tasker, puis
 FastAPI et un journal temporaire. Ils ne simulent pas la radio du téléphone.
+
+
+## Journal Bluetooth
+
+Le premier JavaScriptlet horodate la sortie du profil en UTC avant la recherche
+GPS. Autoriser Tasker à écrire dans le dossier `Tasker` pour retrouver une
+ligne par événement dans `Tasker/checkloc-bluetooth.log`, même sans GPS ou
+réseau. Le nom provient du paramètre du profil, à actualiser si le véhicule
+change de nom. Ce fichier contient le nom du compte et du véhicule.
+
+Après réception du POST authentifié, `pm2 logs CheckLoc-API` affiche également
+la déconnexion avec l’heure du téléphone. Les appels sans métadonnées Bluetooth
+restent compatibles et ne produisent pas cette ligne.
