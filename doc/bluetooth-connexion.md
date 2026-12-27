@@ -89,6 +89,33 @@ commande. Contrôler le POI, l’action, l’heure et les coordonnées.
 )
 ```
 
+## Synchronisation
+
+À partir de la version 1.2, dès qu’une position GPS est disponible, CheckLoc
+sauvegarde le point sur le téléphone avant d’essayer de le transmettre.
+Ouvrir **Paramètres** pour voir le nombre de points en attente, l’heure UTC,
+le périphérique et le résultat du dernier essai pour chaque point.
+
+- Hors réseau, Android attend une connexion. Après un délai réseau ou une
+  erreur 408, 425, 429 ou 5xx, les essais reprennent automatiquement avec
+  un délai croissant à partir de 30 secondes. Android peut les différer.
+- **Synchroniser maintenant** demande une nouvelle tentative dès que le réseau
+  est disponible. Un échec 401 ou 403 suspend les essais automatiques. Arrêter
+  la surveillance, saisir le bon jeton pour le même compte et redémarrer.
+- Chaque point conserve ses coordonnées, son heure de déconnexion et son
+  identifiant. Le serveur confirme chaque point par HTTP 201. Un nouvel envoi
+  du même point ne crée aucune seconde ligne.
+- Arrêter la surveillance empêche les nouvelles captures. Les envois déjà
+  programmés continuent. Pour changer de compte, synchroniser les points ou
+  confirmer explicitement leur suppression avec **Effacer le compte et le jeton**.
+  Désinstaller l’application supprime les points non envoyés.
+- Sans position GPS récente, aucun point ne peut être mis en attente.
+
+Pour tester, désactiver le Wi-Fi et les données mobiles en gardant la localisation
+et le Bluetooth actifs. Déconnecter la voiture à l’arrêt, vérifier le point en
+attente, puis rétablir les données mobiles. Attendre la confirmation et actualiser
+l’historique. Une seule ligne doit apparaître à l’heure de déconnexion.
+
 ## Arrêter, modifier ou dépanner
 
 Appuyer sur **Arrêter la surveillance** ou **Arrêter** dans la notification.
@@ -102,6 +129,6 @@ positions déjà enregistrées sur le serveur restent disponibles séparément.
 | Aucune déconnexion | Vérifier l’adresse cochée et la notification. Mettre la musique en pause ne coupe pas nécessairement la liaison. |
 | Aucun POST dans les logs | Vérifier la déconnexion sur le téléphone, la localisation précise, le réseau et le [relais HTTPS](api.md). Sans position récente, aucun envoi ne part. |
 | Accès refusé | Vérifier la casse de `JC`, le jeton et sa prise en compte par PM2. |
-| Envoi non confirmé | Consulter la dernière position avant une nouvelle tentative. L’application ne rejoue pas automatiquement un envoi hors ligne. |
+| Envoi non confirmé | Vérifier la file dans Paramètres et la connexion réseau. Le bouton Synchroniser maintenant relance les envois. |
 | Points inattendus | Une perte de signal peut suffire. Les événements du même appareil sont filtrés pendant 15 secondes sauf reconnexion. Désactiver les automatisations concurrentes pour la même voiture. |
 | Accueil Web indisponible | Si Streamlit est arrêté, la surveillance native reste utilisable. Relancer `CheckLoc` pour retrouver le site. |

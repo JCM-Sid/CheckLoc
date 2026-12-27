@@ -3,6 +3,8 @@ package fr.ddcm.checkloc
 import android.Manifest.permission.*
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import org.json.JSONObject
 import android.app.Dialog
 import android.bluetooth.*
 import android.content.*
@@ -20,6 +22,9 @@ class MainActivity : Activity() {
     private lateinit var screen: LinearLayout
     private lateinit var devices: LinearLayout
     private lateinit var info: TextView
+    private lateinit var queueInfo: TextView
+    private lateinit var retry: Button
+    private var displayedQueue: Map<String, String>? = null
     private lateinit var action: Button
     private lateinit var user: EditText
     private lateinit var token: EditText
@@ -95,6 +100,13 @@ class MainActivity : Activity() {
             if (Monitor.running) stopService(Intent(this, Monitor::class.java)) else start()
         }
         box.addView(action)
+        queueInfo = textLine("")
+        retry = button("Synchroniser maintenant") {
+            ParkingQueue.resume(this, force = true)
+            message("Synchronisation demandée dès que le réseau est disponible.")
+        }
+        box.addView(retry)
+        ParkingQueue.resume(this)
         textLine("Compte CheckLoc", 20f)
         user = EditText(this).apply {
             hint = "Identifiant Authentik (ex. JC)"
@@ -119,15 +131,36 @@ class MainActivity : Activity() {
         })
         box.addView(button("Effacer le compte et le jeton") {
             if (Monitor.running) message("Arrêtez la surveillance avant d’effacer le compte.")
-            else {
-                settings.edit().clear().apply()
-                selected.clear()
-                user.setText("")
-                token.setText("")
-                token.hint = "Jeton API personnel"
-                refreshDevices()
-            }
+            else if (ParkingQueue.snapshot(this).isEmpty()) forgetAccount()
+            else AlertDialog.Builder(this)
+                .setTitle("Supprimer les positions en attente ?")
+                .setMessage("Effacer ce compte supprimera aussi les points non synchronisés de ce téléphone.")
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Tout effacer") { _, _ -> forgetAccount() }.show()
         })
+    }
+
+    private fun forgetAccount() {
+        ParkingQueue.clear(this)
+        settings.edit().clear().apply()
+        selected.clear()
+        user.setText("")
+        token.setText("")
+        token.hint = "Jeton API personnel"
+        refreshDevices()
+    }
+
+    private fun refreshQueue() {
+        val entries = ParkingQueue.snapshot(this)
+        if (entries == displayedQueue) return
+        displayedQueue = entries
+        retry.visibility = if (entries.isEmpty()) View.GONE else View.VISIBLE
+        val lines = entries.values.map { raw ->
+            val item = JSONObject(raw)
+            item.getString("title") + "\n" + item.optString("detail", "En attente du réseau ou de l’envoi")
+        }.sortedDescending()
+        queueInfo.text = if (entries.isEmpty()) "Aucune position en attente"
+            else "Positions en attente (UTC) · ${entries.size}\n" + lines.joinToString("\n")
     }
 
     private fun refreshDevices() {
@@ -180,6 +213,8 @@ class MainActivity : Activity() {
         if (selected.isEmpty()) return message("Choisissez au moins un appareil.")
         val account = user.text.toString().trim()
         val secret = token.text.toString().trim()
+        if (account != settings.getString("user","") && ParkingQueue.snapshot(this).isNotEmpty())
+            return message("Synchronisez les positions avant de changer de compte.")
         if (account.isEmpty()) return message("Saisissez votre identifiant.")
         if (secret.isEmpty() && (account != settings.getString("user","") || !settings.contains("credential")))
             return message("Saisissez le jeton du compte.")
@@ -194,6 +229,7 @@ class MainActivity : Activity() {
             catch (_: Exception) { return message("Stockage sécurisé indisponible.") }
         }
         editor.apply()
+        ParkingQueue.resume(this, force = secret.isNotEmpty())
         token.setText("")
         token.hint = "Jeton enregistré ••••"
         startForegroundService(Intent(this, Monitor::class.java))
@@ -240,6 +276,7 @@ class MainActivity : Activity() {
 
     private val tick = object : Runnable {
         override fun run() {
+            refreshQueue()
             val active = Monitor.running
             info.text = (if (active) "● " + settings.getString("status","") else "Surveillance arrêtée") +
                 (settings.getString("last",null)?.let { "\nDernière déconnexion (UTC)\n$it" } ?: "")

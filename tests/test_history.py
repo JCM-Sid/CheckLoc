@@ -33,3 +33,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(html.count("<a href="), 1)
         self.assertIn("&lt;script&gt;", html)
         self.assertNotIn("<script>", html)
+
+    def test_delayed_parking(self):
+        rows = history_table(pd.DataFrame({"Horodatage": ["2026-12-27 21:00:00", "2026-12-25 21:00:00"]}))
+        self.assertEqual(list(rows.index), [0, 1])

@@ -5,11 +5,15 @@ Android enregistre un point de stationnement à la déconnexion Bluetooth de
 la voiture. L’interface Web permet de pointer une arrivée ou un départ et de
 consulter l’historique.
 
-Dans l’application Android 1.1, **CheckLoc Web** s’ouvre au démarrage.
+Dans l’application Android 1.2, **CheckLoc Web** s’ouvre au démarrage.
 Le bouton **Paramètres** en haut à droite ouvre l’écran **Stationnement**.
 La surveillance continue après le retour à l’accueil. Garder Streamlit actif
 pour afficher l’accueil Web. Les paramètres natifs restent accessibles si le
 site est indisponible.
+
+Les points GPS sont conservés sur le téléphone jusqu’à confirmation du serveur.
+En cas de panne ou de perte de réseau, consulter **Paramètres → Stationnement**
+pour suivre les [envois en attente](doc/bluetooth-connexion.md#synchronisation).
 
 Dans **Mon historique de pointages**, **Voir la carte** ouvre OpenStreetMap
 avec un repère aux coordonnées de la ligne. Les lignes sans coordonnées

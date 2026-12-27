@@ -24,7 +24,7 @@ est disponible sur `/docs`. Seul le POST possède une route HTTPS dédiée.
 | `GET /health` | Aucune | 200 et `{"status":"ok"}` si FastAPI répond |
 | `POST /positions` | Bearer | 201 et ligne enregistrée |
 | `GET /positions` | Bearer | 200 et lignes du titulaire du jeton, dans l’ordre du journal, ou `[]` |
-| `GET /positions/latest` | Bearer | 200 et dernière ligne de ce compte, ou 404 si aucune |
+| `GET /positions/latest` | Bearer | 200 et position la plus récente par horodatage de ce compte, ou 404 si aucune |
 
 Les lectures portent sur tous les pointages du compte, y compris les arrivées
 et départs manuels. La dernière ligne peut donc correspondre à un autre lieu.
@@ -103,6 +103,7 @@ Pour recréer l’entrée supprimée, suivre le [README](../README.md).
 | `status` | `start` pour une arrivée, `end` pour un départ, `one` pour un point indépendant |
 | `latitude`, `longitude` | Nombres entre −90 et 90, et entre −180 et 180, respectivement |
 | `accuracy` | Facultatif, précision en mètres, positive ou nulle |
+| `event_id` | UUID v4 en minuscules, facultatif. Réservé aux points `one` avec `bluetooth`. Conserver la même valeur à chaque tentative. |
 | `bluetooth` | Facultatif. Si présent, fournir `name` (1 à 248 caractères) et `disconnected_at` (date et heure avec fuseau) |
 
 Exemple de données fictives. Envoyer ce corps à l’API de production ajouterait
@@ -111,6 +112,7 @@ une ligne réelle au journal.
 ```json
 {
   "user": "JC",
+  "event_id": "5c54bf79-1b10-41f8-824e-045eecfba363",
   "label": "Stationnement",
   "status": "one",
   "latitude": 48.2,
@@ -128,7 +130,17 @@ l’action (`Check-in`, `Check-out` ou `one`), la latitude, la longitude, la
 précision arrondie au dixième et `Device_Hash` égal à `api`. Pour un point
 `one`, le nom Bluetooth et l’heure de déconnexion du téléphone figurent dans
 les logs si fournis. Le serveur écrit ce log avant le CSV. Le code 201 confirme
-l’enregistrement. Répéter le POST peut créer un doublon.
+l’enregistrement. Ces règles s’appliquent aux anciens clients sans `event_id`,
+pour lesquels répéter le POST peut créer un doublon.
+
+Avec `event_id` (Android 1.2), l’horodatage du CSV est celui de la déconnexion,
+converti à l’heure locale du serveur, à la seconde. La colonne `Device_Hash`
+contient `api:<event_id>`. La recherche de cette clé par utilisateur et l’écriture
+partagent un verrou exclusif. Une nouvelle tentative identique retourne 201
+avec la ligne existante. Une position différente réutilisant la même clé retourne
+409. Cette protection dure tant que la ligne est conservée dans le journal.
+L’historique Web et `/positions/latest` tiennent compte de la date du point,
+même si la synchronisation se fait dans le désordre.
 
 ## Contrôles sans écriture de position
 

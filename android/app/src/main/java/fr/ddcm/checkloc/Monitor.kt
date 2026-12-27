@@ -8,10 +8,7 @@ import android.location.*
 import android.os.*
 import android.util.Log
 import org.json.JSONObject
-import java.net.URL
 import java.time.Instant
-import java.util.concurrent.Executors
-import javax.net.ssl.HttpsURLConnection
 
 const val SITE = "https://checkloc.apps.ddcm.fr"
 
@@ -21,11 +18,15 @@ class Monitor : Service() {
         @Volatile var running = false
             private set
     }
-    private val worker = Executors.newSingleThreadExecutor()
     private val requests = mutableSetOf<CancellationSignal>()
     private lateinit var events: Events
     private lateinit var user: String
-    private lateinit var credential: String
+    private val syncListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (running && key == "sync") {
+            val text = prefs.getString("sync", "")!!
+            getSystemService(NotificationManager::class.java).notify(1, notification(text))
+        }
+    }
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val device = if (Build.VERSION.SDK_INT >= 33)
@@ -61,7 +62,6 @@ class Monitor : Service() {
         try {
             startForeground(1, notification("Surveillance Bluetooth active"))
             user = settings.getString("user", "")!!
-            credential = settings.getString("credential", "")!!
             events = Events(settings.getStringSet("devices", emptySet())!!.toSet())
             val filter = IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED).apply {
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
@@ -70,6 +70,7 @@ class Monitor : Service() {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_EXPORTED)
             else registerReceiver(receiver, filter)
             running = true
+            settings.registerOnSharedPreferenceChangeListener(syncListener)
             status("Surveillance active")
         } catch (_: SecurityException) {
             settings.edit().putString("status", "Vérifiez les autorisations Android.").apply()
@@ -121,40 +122,21 @@ class Monitor : Service() {
                 .put("status", "one").put("latitude", fix.latitude).put("longitude", fix.longitude)
                 .put("bluetooth", bluetooth)
             if (fix.hasAccuracy()) body.put("accuracy", fix.accuracy.toDouble())
-            worker.execute {
-                val result = try {
-                    when (val code = send(body)) {
-                        201 -> "Stationnement enregistré · $name"
-                        401, 403 -> "Accès refusé. Vérifiez le compte et le jeton."
-                        else -> "Enregistrement non confirmé (HTTP $code)."
-                    }
-                } catch (_: Exception) { "Envoi non confirmé. Vérifiez le réseau et le jeton." }
-                mainExecutor.execute { if (!worker.isShutdown) status(result) }
+            status("Position en attente de synchronisation · $name")
+            try {
+                ParkingQueue.add(this, body)
+            } catch (_: Exception) {
+                status("Erreur de sauvegarde locale. Vérifiez la file dans Paramètres.")
             }
         }
     }
 
-    private fun send(body: JSONObject): Int {
-        val connection = URL("$SITE/api/positions").openConnection() as HttpsURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10000
-            connection.readTimeout = 10000
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Authorization", "Bearer " + Credentials.open(credential))
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            return connection.responseCode
-        } finally { connection.disconnect() }
-    }
-
     override fun onDestroy() {
         if (running) unregisterReceiver(receiver)
+        settings.unregisterOnSharedPreferenceChangeListener(syncListener)
         running = false
         requests.forEach { it.cancel() }
         requests.clear()
-        worker.shutdownNow()
         settings.edit().putString("status", "Surveillance arrêtée").apply()
         super.onDestroy()
     }

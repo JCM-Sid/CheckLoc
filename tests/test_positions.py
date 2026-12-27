@@ -77,3 +77,39 @@ class Positions(unittest.TestCase):
         visits, arrivals, departures = pair_visits(logs)
         self.assertEqual((len(logs), len(visits), arrivals, departures), (16, 0, 0, 0))
         create_map(logs, summarize_by_poi(logs, visits), self.path.with_suffix(".html"))
+
+    def test_retry_after_lost_response_and_conflict(self):
+        from datetime import datetime
+        event = dict(event_id="5c54bf79-1b10-41f8-824e-045eecfba363", accuracy=5.2,
+                     bluetooth=dict(name="Auto", disconnected_at="2026-12-27T20:08:25Z"))
+        first = self.post(**event)
+        self.assertEqual(first.status_code, 201)
+        expected = datetime.fromisoformat("2026-12-27T20:08:25+00:00").astimezone()
+        self.assertEqual(first.json()["Horodatage"], expected.strftime("%Y-%m-%d %H:%M:%S"))
+        retry = self.post(**event)
+        self.assertEqual(retry.status_code, 201)
+        self.assertEqual(retry.json(), first.json())
+        self.assertEqual(self.post(**event, latitude=20).status_code, 409)
+        self.assertEqual(len(service.get_positions("a")), 1)
+
+    def test_delayed_point_does_not_replace_latest(self):
+        from uuid import uuid4
+        for day in ("27", "25"):
+            response = self.post(event_id=str(uuid4()), latitude=float(day), bluetooth={
+                "name": "Auto", "disconnected_at": f"2026-12-{day}T20:00:00Z"})
+            self.assertEqual(response.status_code, 201)
+        latest = self.client.get("/positions/latest", headers=self.headers).json()
+        self.assertEqual(float(latest["Latitude"]), 27)
+
+    def test_concurrent_redelivery(self):
+        from datetime import datetime, timezone
+        from uuid import uuid4
+        event_id = str(uuid4())
+        at = datetime.now(timezone.utc)
+        def save(_):
+            return service.save_position("a", "Stationnement", "one", 48.0, 2.0, None,
+                                         "api", event_id=event_id, occurred_at=at)
+        with ThreadPoolExecutor(4) as pool:
+            rows = list(pool.map(save, range(16)))
+        self.assertTrue(all(row == rows[0] for row in rows))
+        self.assertEqual(len(service.get_positions("a")), 1)

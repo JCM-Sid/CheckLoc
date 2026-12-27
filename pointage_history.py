@@ -14,7 +14,9 @@ def osm_url(latitude, longitude):
 
 def history_table(logs: pd.DataFrame) -> pd.DataFrame:
     columns = ["Horodatage", "Action", "POI", "Latitude", "Longitude"]
-    rows = logs.reindex(columns=columns).sort_index(ascending=False)
+    rows = logs.reindex(columns=columns).sort_index(ascending=False).sort_values(
+        "Horodatage", ascending=False, kind="stable"
+    )
     rows.insert(0, "Carte", [
         osm_url(lat, lon) for lat, lon in zip(rows["Latitude"], rows["Longitude"])
     ])

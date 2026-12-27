@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from location_service import ACTIONS, get_positions, save_position
+from location_service import ACTIONS, EventConflict, get_positions, save_position
 
 app = FastAPI(title="CheckLoc")
 bearer = HTTPBearer()
@@ -35,6 +35,7 @@ class BluetoothDisconnect(BaseModel):
 
 
 class Position(BaseModel):
+    event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$")
     bluetooth: BluetoothDisconnect | None = None
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     user: str
@@ -54,6 +55,8 @@ def health():
 def record(position: Position, user: CurrentUser):
     if user != position.user:
         raise HTTPException(403, "Utilisateur différent du titulaire du jeton")
+    if position.event_id and (not position.bluetooth or position.status != "one"):
+        raise HTTPException(422, "Un identifiant exige une déconnexion Bluetooth et le statut one")
     if position.bluetooth and position.status == "one":
         event = position.bluetooth
         print("[Bluetooth] Déconnexion", json.dumps({
@@ -61,8 +64,15 @@ def record(position: Position, user: CurrentUser):
             "user": user,
             "bluetooth_name": event.name,
         }), flush=True)
-    return save_position(user, position.label, ACTIONS[position.status],
-                         position.latitude, position.longitude, position.accuracy, "api")
+    try:
+        return save_position(
+            user, position.label, ACTIONS[position.status],
+            position.latitude, position.longitude, position.accuracy, "api",
+            event_id=position.event_id,
+            occurred_at=position.bluetooth.disconnected_at if position.event_id else None,
+        )
+    except EventConflict:
+        raise HTTPException(409, "Cet identifiant désigne déjà une autre position") from None
 
 
 @app.get("/positions")
@@ -75,4 +85,4 @@ def latest(user: CurrentUser):
     rows = get_positions(user)
     if not rows:
         raise HTTPException(404, "Aucune position")
-    return rows[-1]
+    return max(reversed(rows), key=lambda row: row["Horodatage"])

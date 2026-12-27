@@ -36,7 +36,9 @@ la déconnexion lorsque le POST authentifié lui parvient. Vérifier avec
 
 Une perte de signal ou une coupure Bluetooth peut déclencher le même événement
 qu'un arrêt de véhicule. Les signaux identiques dans les 15 secondes sont
-filtrés sauf reconnexion. Sans réseau, l'envoi n'est pas rejoué. Après un
+filtrés sauf reconnexion. Les coordonnées sont chiffrées avant envoi dans le stockage privé.
+WorkManager reprend les envois en attente avec le même identifiant et la même
+heure de déconnexion. Voir le [guide de synchronisation](../doc/bluetooth-connexion.md#synchronisation). Après un
 redémarrage ou un arrêt forcé du service, réactiver la surveillance.
 « Effacer le compte et le jeton » supprime les préférences natives. Pour fermer
 la session Web, se déconnecter aussi dans la WebView.
