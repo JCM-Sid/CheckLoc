@@ -1,4 +1,6 @@
-import datetime
+from pathlib import Path
+from pointage_history import history_html, osm_url
+from location_service import LOG_FILE, save_position
 import hashlib
 import os
 import uuid
@@ -13,7 +15,7 @@ import uuid
 
 from streamlit.runtime.secrets import secrets_singleton
 
-LOG_FILE = "log_location.csv"
+
 
 
 if not secrets_singleton.load_if_toml_exists():
@@ -138,7 +140,8 @@ if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 0:
             and "Action" in df_init.columns
             and "Utilisateur" in df_init.columns
         ):
-            user_logs = df_init[df_init["Utilisateur"] == current_user]
+            user_logs = df_init[(df_init["Utilisateur"] == current_user)
+                                & df_init["Action"].isin(["Check-in", "Check-out"])]
             if not user_logs.empty:
                 st.session_state.last_action = user_logs["Action"].iloc[-1]
     except Exception:
@@ -209,6 +212,16 @@ with col2:
         st.session_state.action_type = "Check-out"
 
 
+apk = Path.home() / ".local/share/checkloc/CheckLoc.apk"
+if current_user == "JC" and apk.is_file():
+    with st.expander("📱 CheckLoc pour Android"):
+        st.write("Android 12 ou plus récent · Bluetooth classique et BLE. "
+                 "Installez l’application, sélectionnez votre voiture et démarrez la surveillance.")
+        st.download_button(
+            "Télécharger CheckLoc.apk", apk.read_bytes(), file_name="CheckLoc.apk",
+            mime="application/vnd.android.package-archive", on_click="ignore",
+        )
+
 # --- TRAITEMENT DU POINTAGE ---
 if st.session_state.action_type and selected_poi is not None:
     st.info(
@@ -221,26 +234,12 @@ if st.session_state.action_type and selected_poi is not None:
         lat = loc["coords"]["latitude"]
         lon = loc["coords"]["longitude"]
         accuracy = loc["coords"]["accuracy"]
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
         device_hash = generate_device_hash(device_id)
-
-        new_entry = {
-            "Horodatage": now,
-            "Utilisateur": current_user,
-            "POI": selected_poi,
-            "Action": st.session_state.action_type,
-            "Latitude": lat,
-            "Longitude": lon,
-            "Précision (m)": round(accuracy, 1),
-            "Device_Hash": device_hash,
-        }
-
-        df_new = pd.DataFrame([new_entry])
-        if not os.path.exists(LOG_FILE) or os.path.getsize(LOG_FILE) == 0:
-            df_new.to_csv(LOG_FILE, index=False)
-        else:
-            df_new.to_csv(LOG_FILE, mode="a", header=False, index=False)
+        entry = save_position(
+            current_user, selected_poi, st.session_state.action_type,
+            lat, lon, accuracy, device_hash,
+        )
+        now = entry["Horodatage"]
 
         st.session_state.last_action = st.session_state.action_type
 
@@ -248,9 +247,9 @@ if st.session_state.action_type and selected_poi is not None:
             f"✅ **{st.session_state.action_type} enregistré !** ({now})"
         )
 
-        osm_url = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
+        map_url = osm_url(lat, lon)
         st.markdown(
-            f"📍 **Lieu :** {selected_poi} (`{lat}, {lon}`) — [Voir sur OpenStreetMap]({osm_url})"
+            f"📍 **Lieu :** {selected_poi} (`{lat}, {lon}`) — [Voir sur OpenStreetMap]({map_url})"
         )
         st.caption(f"🔒 *Empreinte appareil : `{device_hash}`*")
 
@@ -273,20 +272,7 @@ if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 0:
         if not df_logs.empty and "Utilisateur" in df_logs.columns:
             df_user_logs = df_logs[df_logs["Utilisateur"] == current_user]
             if not df_user_logs.empty:
-                selected_columns = [
-                    "Horodatage",
-                    "Action",
-                    "POI",
-                    "Latitude",
-                    "Longitude",
-                ]
-                available_cols = [
-                    c for c in selected_columns if c in df_user_logs.columns
-                ]
-                st.dataframe(
-                    df_user_logs[available_cols].sort_index(ascending=False),
-                    width="content",
-                )
+                st.html(history_html(df_user_logs))
             else:
                 st.info("Aucun pointage trouvé pour votre compte.")
     except Exception as e:

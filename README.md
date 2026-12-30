@@ -1,44 +1,71 @@
 # CheckLoc
 
-CheckLoc est une application Streamlit de pointage GPS. Les utilisateurs se
-connectent avec Authentik, choisissent un POI, puis enregistrent une arrivée
-(`Check-in`) ou un départ (`Check-out`). Chaque pointage est ajouté à
-`log_location.csv` avec l'utilisateur, le POI, l'horodatage, les coordonnées GPS,
-la précision de localisation et une empreinte de l'appareil.
+CheckLoc enregistre les positions GPS dans `log_location.csv`. L’application
+Android enregistre un point de stationnement à la déconnexion Bluetooth de
+la voiture. L’interface Web permet de pointer une arrivée ou un départ et de
+consulter l’historique.
 
-## Prérequis et configuration
+Dans l’application Android 1.2, **CheckLoc Web** s’ouvre au démarrage.
+Le bouton **Paramètres** en haut à droite ouvre l’écran **Stationnement**.
+La surveillance continue après le retour à l’accueil. Garder Streamlit actif
+pour afficher l’accueil Web. Les paramètres natifs restent accessibles si le
+site est indisponible.
 
-- Python et un environnement virtuel dans `.venv`.
-- Les dépendances et commandes du projet sont déclarées dans `pyproject.toml`.
-- Un fournisseur Authentik configuré pour l'authentification Streamlit.
+Les points GPS sont conservés sur le téléphone jusqu’à confirmation du serveur.
+En cas de panne ou de perte de réseau, consulter **Paramètres → Stationnement**
+pour suivre les [envois en attente](doc/bluetooth-connexion.md#synchronisation).
 
-Avec `uv`, installez les dépendances et les commandes du projet depuis la racine :
+Dans **Mon historique de pointages**, **Voir la carte** ouvre OpenStreetMap
+avec un repère aux coordonnées de la ligne. Les lignes sans coordonnées
+valides restent visibles sans lien. Les liens sont calculés à l’affichage.
+
+## Guides
+
+- [Connexion Bluetooth sur Android](doc/bluetooth-connexion.md) — installation, choix du véhicule, jeton et premier essai.
+- [API de positions](doc/api.md) — routes, authentification, exemples, PM2 et diagnostic.
+- [Compilation et signature de l’APK](android/README.md).
+- [Automatisation facultative avec Tasker](mobile/README.md).
+
+## Quels services garder sur le serveur ?
+
+**Pour le stationnement depuis l’APK déjà installé, seul `CheckLoc-API` est
+nécessaire parmi les processus PM2 de CheckLoc.** Nginx Proxy Manager et le
+socket utilisateur `checkloc-proxy.socket` doivent rester disponibles.
+
+| Processus PM2 | Port | Fonctions |
+|---|---|---|
+| `CheckLoc-API` (8) | 8134 | Réception des positions Android, journal CSV et API locale |
+| `CheckLoc` (6) | 8520 | Site Streamlit, accueil « CheckLoc Web », pointage manuel, historique Web et téléchargement de l’APK |
+
+Les numéros correspondent au serveur BV-U-2026 et peuvent changer. Utiliser
+les noms pour les commandes. Pour essayer le mode Android seul, arrêter
+l’interface Web après installation de l’APK. Les autres utilisateurs du site
+perdent aussi l’accès pendant cet arrêt.
 
 ```bash
-uv sync
+pm2 stop CheckLoc
+pm2 status
+curl -fsS http://127.0.0.1:8134/health
+systemctl --user is-active checkloc-proxy.socket
 ```
 
-Cette installation rend disponibles les commandes `checkloc` (application
-Streamlit) et `analyse-poi` (analyse des pointages). `requirements.txt` conserve
-également la liste des dépendances pour les installations qui l'utilisent. Pour
-une installation avec pip, activez votre environnement virtuel puis lancez
-`pip install .`. Avec `uv`, l'analyse se lance avec `uv run analyse-poi`.
+Pour rétablir l’interface Web, lancer `pm2 restart CheckLoc`. Pour conserver
+le mode Android seul après redémarrage, voir le [guide API](doc/api.md).
 
-Avant le premier démarrage, configurez les secrets localement :
-- `.streamlit/secrets.toml` doit contenir la configuration d'authentification
-  Streamlit, notamment les sections `[auth]` et `[auth.authentik]` adaptées à
-  votre fournisseur. 
+## Installation Python sur le serveur
 
+Depuis la racine du dépôt, installer Python 3.10 ou plus récent et les
+dépendances avec `uv sync`. Le projet déclare ses dépendances et commandes
+dans `pyproject.toml`. Avec pip, activer un environnement virtuel et lancer
+`pip install .`. Le [guide API](doc/api.md) décrit le lancement de FastAPI.
 
-Ne publiez pas ces fichiers ni leurs valeurs. Le script s'arrête au démarrage
-si les identifiants Authentik ou la configuration Streamlit sont absents.
+## Interface Web facultative
 
-### Note: app_simpleauth.py
-app_simpleauth est une version de l'app primitive, sans authentitication par Authentik (simple login).
-Cette version n'est plus maintenue, elle est présente pour reference uniquement
+Configurer Authentik dans `.streamlit/secrets.toml` avec les sections
+`[auth]` et `[auth.authentik]`. Conserver les secrets hors du dépôt.
+`app_simpleauth.py` est une ancienne version de référence sans Authentik.
 
-
-## Démarrage avec PM2
+### Premier démarrage de Streamlit avec PM2
 
 Depuis la racine du projet, initialisez le processus PM2 avec :
 
@@ -64,7 +91,6 @@ Commandes utiles pour gérer le processus :
 pm2 status
 pm2 logs CheckLoc
 pm2 restart CheckLoc
-pm2 save
 ```
 
 ## Analyse et visualisation des POI
@@ -74,7 +100,7 @@ statistiques par POI. Après avoir enregistré des pointages, lancez depuis la
 racine du projet :
 
 ```bash
-analyse-poi
+uv run analyse-poi
 ```
 
 Par défaut, le script lit `log_location.csv` et crée dans `analyse_result/` :
@@ -93,14 +119,16 @@ check-ins.
 Les chemins d'entrée et de sortie peuvent être remplacés :
 
 ```bash
-analyse-poi \
+uv run analyse-poi \
   --input chemin/vers/pointages.csv \
   --map-output analyse_result/carte_poi.html \
   --stats-output analyse_result/statistiques_poi.csv
 ```
 
 Le CSV doit contenir les colonnes `Horodatage`, `Utilisateur`, `POI`, `Action`,
-`Latitude` et `Longitude`. `Action` doit être `Check-in` ou `Check-out`.
+`Latitude` et `Longitude`. `Action` accepte `Check-in`, `Check-out`, `one` et `Stationnement`.
+Pour une déconnexion Bluetooth, `POI` contient le nom du périphérique.
+Les points `one` et `Stationnement` sont comptés séparément et ne modifient aucune durée de visite.
 `Précision (m)` est facultative ; en son absence, les précisions ne sont pas
 disponibles dans les résultats.
 Les lignes dont le POI est vide sont ignorées avec un avertissement ; les autres

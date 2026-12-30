@@ -19,6 +19,7 @@ REQUIRED_COLUMNS = {
 }
 CHECK_IN = "Check-in"
 CHECK_OUT = "Check-out"
+SINGLE_ACTIONS = {"one", "Stationnement"}
 MAP_COLORS = [
     "red",
     "blue",
@@ -71,7 +72,7 @@ def load_logs(csv_path: Path) -> pd.DataFrame:
         | ~logs["Latitude"].between(-90, 90)
         | ~logs["Longitude"].between(-180, 180)
         | logs["Utilisateur"].eq("")
-        | ~logs["Action"].isin({CHECK_IN, CHECK_OUT})
+        | ~logs["Action"].isin({CHECK_IN, CHECK_OUT, *SINGLE_ACTIONS})
     )
     if invalid_rows.any():
         csv_lines = (logs.index[invalid_rows] + 2).tolist()
@@ -99,7 +100,7 @@ def load_logs(csv_path: Path) -> pd.DataFrame:
     else:
         logs["Précision (m)"] = float("nan")
 
-    return logs.sort_values("Horodatage").reset_index(drop=True)
+    return logs.sort_values("Horodatage", kind="stable").reset_index(drop=True)
 
 
 def pair_visits(logs: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
@@ -108,6 +109,8 @@ def pair_visits(logs: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
     unmatched_check_outs = 0
 
     for row in logs.itertuples(index=False):
+        if row.Action in SINGLE_ACTIONS:
+            continue
         key = (row.Utilisateur, row.POI)
         if row.Action == CHECK_IN:
             open_check_ins[key].append(row)
@@ -146,7 +149,11 @@ def summarize_by_poi(
         .size()
         .rename("Fréquence (check-in)")
     )
-    summary = check_in_counts.to_frame()
+    summary = check_in_counts.to_frame().reindex(logs["POI"].unique(), fill_value=0)
+    summary.index.name = "POI"
+    summary["Pointages unitaires"] = (
+        logs["Action"].isin(SINGLE_ACTIONS).groupby(logs["POI"]).sum()
+    )
 
     if not visits.empty:
         duration_stats = visits.groupby("POI")["Durée (min)"].agg(
@@ -158,6 +165,8 @@ def summarize_by_poi(
             ]
         )
         summary = summary.join(duration_stats, how="left")
+    else:
+        summary["Visites avec durée"] = 0
 
     summary["Visites avec durée"] = (
         summary["Visites avec durée"].fillna(0).astype(int)
@@ -208,6 +217,7 @@ def create_map(logs: pd.DataFrame, summary: pd.DataFrame, output_path: Path) -> 
         popup_html = (
             f"<b>{html.escape(poi)}</b><br>"
             f"Fréquence : {int(poi_stats['Fréquence (check-in)'])} check-in<br>"
+            f"Pointages unitaires : {int(poi_stats['Pointages unitaires'])}<br>"
             f"Durée moyenne : {average_duration_text}<br>"
             f"Pointages à cette coordonnée : {location['Nombre de pointages']}<br>"
             f"Précision GPS moyenne : {precision_text}<br>"
