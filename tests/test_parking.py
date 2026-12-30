@@ -51,7 +51,7 @@ class Parking(unittest.TestCase):
             })
             self.assertEqual(response.status_code, 201)
             row, = location_service.get_positions("JC")
-            self.assertEqual((row["POI"], row["Action"]), ("Stationnement", "one"))
+            self.assertEqual((row["POI"], row["Action"]), ("Voiture", "Stationnement"))
             self.assertEqual((row["Latitude"], row["Longitude"]), ("48.2", "2.3"))
 
     def test_no_fix(self):

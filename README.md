@@ -126,8 +126,9 @@ uv run analyse-poi \
 ```
 
 Le CSV doit contenir les colonnes `Horodatage`, `Utilisateur`, `POI`, `Action`,
-`Latitude` et `Longitude`. `Action` accepte `Check-in`, `Check-out` et `one`.
-Les points `one` sont comptés séparément et ne modifient aucune durée de visite.
+`Latitude` et `Longitude`. `Action` accepte `Check-in`, `Check-out`, `one` et `Stationnement`.
+Pour une déconnexion Bluetooth, `POI` contient le nom du périphérique.
+Les points `one` et `Stationnement` sont comptés séparément et ne modifient aucune durée de visite.
 `Précision (m)` est facultative ; en son absence, les précisions ne sont pas
 disponibles dans les résultats.
 Les lignes dont le POI est vide sont ignorées avec un avertissement ; les autres

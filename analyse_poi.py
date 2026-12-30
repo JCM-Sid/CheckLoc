@@ -19,6 +19,7 @@ REQUIRED_COLUMNS = {
 }
 CHECK_IN = "Check-in"
 CHECK_OUT = "Check-out"
+SINGLE_ACTIONS = {"one", "Stationnement"}
 MAP_COLORS = [
     "red",
     "blue",
@@ -71,7 +72,7 @@ def load_logs(csv_path: Path) -> pd.DataFrame:
         | ~logs["Latitude"].between(-90, 90)
         | ~logs["Longitude"].between(-180, 180)
         | logs["Utilisateur"].eq("")
-        | ~logs["Action"].isin({CHECK_IN, CHECK_OUT, "one"})
+        | ~logs["Action"].isin({CHECK_IN, CHECK_OUT, *SINGLE_ACTIONS})
     )
     if invalid_rows.any():
         csv_lines = (logs.index[invalid_rows] + 2).tolist()
@@ -108,7 +109,7 @@ def pair_visits(logs: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
     unmatched_check_outs = 0
 
     for row in logs.itertuples(index=False):
-        if row.Action == "one":
+        if row.Action in SINGLE_ACTIONS:
             continue
         key = (row.Utilisateur, row.POI)
         if row.Action == CHECK_IN:
@@ -151,7 +152,7 @@ def summarize_by_poi(
     summary = check_in_counts.to_frame().reindex(logs["POI"].unique(), fill_value=0)
     summary.index.name = "POI"
     summary["Pointages unitaires"] = (
-        logs["Action"].eq("one").groupby(logs["POI"]).sum()
+        logs["Action"].isin(SINGLE_ACTIONS).groupby(logs["POI"]).sum()
     )
 
     if not visits.empty:

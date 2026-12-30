@@ -57,8 +57,10 @@ def record(position: Position, user: CurrentUser):
         raise HTTPException(403, "Utilisateur différent du titulaire du jeton")
     if position.event_id and (not position.bluetooth or position.status != "one"):
         raise HTTPException(422, "Un identifiant exige une déconnexion Bluetooth et le statut one")
+    poi, action = position.label, ACTIONS[position.status]
     if position.bluetooth and position.status == "one":
         event = position.bluetooth
+        poi, action = event.name, "Stationnement"
         print("[Bluetooth] Déconnexion", json.dumps({
             "disconnected_at": event.disconnected_at.isoformat(timespec="milliseconds"),
             "user": user,
@@ -66,7 +68,7 @@ def record(position: Position, user: CurrentUser):
         }), flush=True)
     try:
         return save_position(
-            user, position.label, ACTIONS[position.status],
+            user, poi, action,
             position.latitude, position.longitude, position.accuracy, "api",
             event_id=position.event_id,
             occurred_at=position.bluetooth.disconnected_at if position.event_id else None,

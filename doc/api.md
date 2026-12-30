@@ -125,8 +125,10 @@ une ligne réelle au journal.
 }
 ```
 
+Pour un POST `one` avec `bluetooth`, le CSV et l’historique affichent le nom du périphérique dans `POI` et `Stationnement` dans `Action`. Sans Bluetooth, le point unitaire conserve l’action `one`.
+
 Le CSV contient l’heure locale du serveur à l’écriture, l’utilisateur, le POI,
-l’action (`Check-in`, `Check-out` ou `one`), la latitude, la longitude, la
+l’action (`Check-in`, `Check-out`, `one` ou `Stationnement`), la latitude, la longitude, la
 précision arrondie au dixième et `Device_Hash` égal à `api`. Pour un point
 `one`, le nom Bluetooth et l’heure de déconnexion du téléphone figurent dans
 les logs si fournis. Le serveur écrit ce log avant le CSV. Le code 201 confirme
